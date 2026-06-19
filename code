@@ -1,0 +1,149 @@
+import numpy as np
+
+from qiskit import QuantumCircuit
+from qiskit_aer import AerSimulator
+from qiskit import transpile
+n = 10
+
+alice_bits = np.random.randint(2,size=n)
+alice_bases = np.random.randint (2,size=n)
+
+print(alice_bits)
+print(alice_bases)
+
+alice_bases_symbols = ['x' if b==0 else 'z' for b in alice_bases]
+
+print(alice_bases_symbols)
+
+qc = QuantumCircuit(n,n)
+
+for i in range(n):
+    if alice_bits[i] == 1:
+        qc.x(i)
+        
+    if alice_bases[i] == 1:
+        qc.h(i)
+        
+bob_bases = np.random.randint(2,size=n)
+
+for i in range(n):
+    if bob_bases[i] == 1:
+        qc.h(i)
+    qc.measure(i,i)
+ 
+
+qc_t = transpile(qc,AerSimulator())
+ 
+job = AerSimulator().run(qc_t,shots=1)
+result = job.result()
+counts = result.get_counts()
+
+bob_results = counts
+
+bobs_bits = np.array([int(b) for b in list(bob_results.keys())[0]])
+
+print(bobs_bits)
+
+matching_bases = (alice_bases == bob_bases)
+
+alice_sifted_key = alice_bits[matching_bases]
+bobs_sifted_key = bobs_bits[matching_bases]
+
+print(alice_sifted_key)
+print(bobs_sifted_key)
+
+key = alice_sifted_key= bobs_sifted_key
+
+
+
+# Encryption
+
+classical_msg = [1,1,0,1,0,1,1,0,1][:len(key)]
+print(np.array(classical_msg))
+
+cipher = classical_msg^key
+print(cipher)
+
+# Decryption
+
+decrypted = cipher^key
+print(decrypted)
+
+import numpy as np
+from qiskit import QuantumCircuit,transpile
+from qiskit_aer import AerSimulator
+
+n = 10
+
+# -----------------------
+# Step 1: Alice generates bits and bases
+alice_bits = np.random.randint(2, size=n)
+alice_bases = np.random.randint(2, size=n)  # 0=X, 1=Z
+
+# -----------------------
+# Step 2: Alice prepares qubits
+qc = QuantumCircuit(n, n)
+
+for i in range(n):
+    if alice_bits[i] == 1:
+        qc.x(i)
+    if alice_bases[i] == 0:  # X-basis
+        qc.h(i)
+
+# -----------------------
+# Step 3: Eve intercepts (random bases)
+eve_bases = np.random.randint(2, size=n)  # 0=X, 1=Z
+eve_bits = []
+
+for i in range(n):
+    # Eve measures in her basis
+    if eve_bases[i] == 0:
+        qc.h(i)  # X-basis
+    qc.measure(i, i)
+    
+    # Simulate measurement for Eve using shots=1
+sim = AerSimulator()
+qc_t = transpile(qc, sim)
+result = sim.run(qc_t, shots=1).result()
+counts = result.get_counts()
+eve_bits = np.array([int(b) for b in list(counts.keys())[0]])
+
+# -----------------------
+# Step 4: Bob measures in his basis
+bob_bases = np.random.randint(2, size=n)  # 0=X, 1=Z
+qc2 = QuantumCircuit(n, n)
+
+for i in range(n):
+    # Prepare qubit according to Eve's measurement
+    if eve_bits[i] == 1:
+        qc2.x(i)
+    if eve_bases[i] == 0:
+        qc2.h(i)  # Eve sent in X-basis
+    
+    # Bob applies his measurement basis
+    if bob_bases[i] == 0:
+        qc2.h(i)
+    qc2.measure(i, i)
+
+qc2_t = transpile(qc2, sim)
+result2 = sim.run(qc2_t, shots=1).result()
+counts2 = result2.get_counts()
+bob_bits = np.array([int(b) for b in list(counts2.keys())[0]])
+
+# -----------------------
+# Step 5: Sifted key
+matching_bases = (alice_bases == bob_bases)
+alice_sifted = alice_bits[matching_bases]
+bob_sifted = bob_bits[matching_bases]
+
+# -----------------------
+# Step 6: Print results
+print("Alice bits:     ", alice_bits)
+print("Alice bases:    ", alice_bases)
+print("Eve bases:      ", eve_bases)
+print("Eve bits:       ", eve_bits)
+print("Bob bases:      ", bob_bases)
+print("Bob bits:       ", bob_bits)
+print("Sifted key Alice:", alice_sifted)
+print("Sifted key Bob:  ", bob_sifted)
+print("Number of mismatches in sifted key:", np.sum(alice_sifted != bob_sifted))
